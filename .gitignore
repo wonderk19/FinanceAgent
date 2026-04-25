@@ -5,8 +5,19 @@ Thumbs.db
 # Python
 __pycache__/
 *.pyc
+.env
+.env.*
+!.env.example
 .venv/
 venv/
+instance/
+output/
+credentials.json
+token.json
+data/live_invoices/*
+!data/live_invoices/.gitkeep
+data/uploaded_invoices/*
+!data/uploaded_invoices/.gitkeep
 
 # Node
 node_modules/

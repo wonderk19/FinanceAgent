@@ -1,0 +1,14 @@
+{
+  "vendor_categories": {
+    "tesco": "Groceries",
+    "target": "Shopping",
+    "costco": "Groceries"
+  },
+  "item_categories": {
+    "Groceries": {
+      "Produce": ["spinach", "berries", "avocado"],
+      "Protein": ["tofu", "eggs", "lentils"],
+      "Beverages": ["sparkling water", "espresso"]
+    }
+  }
+}

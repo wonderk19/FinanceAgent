@@ -1,0 +1,3 @@
+[console_scripts]
+finance-agent = finance_agent.cli:main
+finance-agent-web = finance_agent.web:main

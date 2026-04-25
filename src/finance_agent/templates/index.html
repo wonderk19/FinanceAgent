@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FinanceAgent</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  </head>
+  <body>
+    <div class="page-shell">
+      <section class="hero">
+        <p class="eyebrow">FinanceAgent</p>
+        <h1>Turn invoice folders into a living expense dashboard.</h1>
+        <p class="lede">
+          Upload your shopping invoices and get a monthly spend view, category split,
+          and a grocery-specific breakdown in one web workflow.
+        </p>
+      </section>
+
+      <section class="panel upload-panel">
+        <div class="panel-copy">
+          <h2>Analyze invoices</h2>
+          <p>Use exported invoices from email or any folder. PDF, TXT, JSON, and CSV are supported.</p>
+        </div>
+        <form class="upload-form" action="{{ url_for('analyze') }}" method="post" enctype="multipart/form-data">
+          <label class="field">
+            <span>Invoice files</span>
+            <input type="file" name="invoices" multiple required accept=".pdf,.txt,.json,.csv">
+          </label>
+          <label class="field">
+            <span>Optional custom rules JSON</span>
+            <input type="file" name="config" accept=".json">
+          </label>
+          <button class="cta" type="submit">Generate dashboard</button>
+        </form>
+        {% if error %}
+        <p class="error">{{ error }}</p>
+        {% endif %}
+      </section>
+
+      {% if result %}
+      <section class="panel actions-panel live-banner">
+        <h2>{% if result.mode == "live" %}Live dashboard{% else %}Fresh upload analysis{% endif %}</h2>
+        <p>
+          {% if result.mode == "live" %}
+          This view reflects the invoices currently imported into the app's live dataset.
+          {% else %}
+          These charts were generated from the files you uploaded in this session.
+          {% endif %}
+        </p>
+        {% if result.mode != "live" %}
+        <div class="actions-row banner-actions">
+          <a class="secondary" href="{{ url_for('index') }}">View combined live dashboard</a>
+        </div>
+        {% endif %}
+      </section>
+
+      <section class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Invoices</span>
+          <strong>{{ result.invoice_count }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Total spend</span>
+          <strong>{{ "%.2f"|format(result.total_spend) }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Months covered</span>
+          <strong>{{ result.months }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Top category</span>
+          <strong>{{ result.top_category }}</strong>
+        </article>
+      </section>
+
+      <section class="panel actions-panel">
+        <h2>Generated files</h2>
+        <div class="actions-row">
+          <a class="secondary" href="{{ result.csv_file }}">Download invoice summary CSV</a>
+          <a class="secondary" href="{{ result.summary_file }}">Download markdown summary</a>
+        </div>
+      </section>
+
+      <section class="chart-grid">
+        <article class="chart-card">
+          <h2>Monthly expenses</h2>
+          <img src="{{ result.monthly_chart }}" alt="Monthly expense bar chart">
+        </article>
+        <article class="chart-card pie-chart-card">
+          <h2>Expense categories</h2>
+          <div
+            class="pie-chart"
+            data-pie-chart
+            data-title="Expense categories"
+            data-segments='{{ result.category_rows|tojson }}'
+          ></div>
+          <noscript><img src="{{ result.expense_chart }}" alt="Expense categories pie chart"></noscript>
+        </article>
+        <article class="chart-card pie-chart-card">
+          <h2>Grocery categories</h2>
+          <div
+            class="pie-chart"
+            data-pie-chart
+            data-title="Grocery categories"
+            data-segments='{{ result.grocery_rows|tojson }}'
+          ></div>
+          <noscript><img src="{{ result.grocery_chart }}" alt="Grocery categories pie chart"></noscript>
+        </article>
+      </section>
+
+      <section class="table-grid">
+        <article class="panel table-card">
+          <h2>Monthly totals</h2>
+          <table>
+            <thead>
+              <tr><th>Month</th><th>Amount</th></tr>
+            </thead>
+            <tbody>
+              {% for month, total in result.monthly_totals %}
+              <tr><td>{{ month }}</td><td>{{ "%.2f"|format(total) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        <article class="panel table-card">
+          <h2>Expense categories</h2>
+          <table class="sortable-table">
+            <thead>
+              <tr>
+                <th><button class="sort-button" type="button" data-sort-key="label">Category</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="amount">Amount</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="percent">%</button></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in result.category_rows %}
+              <tr>
+                <td data-value="{{ row.label }}">{{ row.label }}</td>
+                <td data-value="{{ "%.6f"|format(row.amount) }}">{{ "%.2f"|format(row.amount) }}</td>
+                <td data-value="{{ "%.6f"|format(row.percent) }}">{{ "%.1f"|format(row.percent) }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        <article class="panel table-card">
+          <h2>Grocery categories</h2>
+          <table class="sortable-table">
+            <thead>
+              <tr>
+                <th><button class="sort-button" type="button" data-sort-key="label">Category</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="amount">Amount</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="percent">%</button></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if result.grocery_rows %}
+                {% for row in result.grocery_rows %}
+                <tr>
+                  <td data-value="{{ row.label }}">{{ row.label }}</td>
+                  <td data-value="{{ "%.6f"|format(row.amount) }}">{{ "%.2f"|format(row.amount) }}</td>
+                  <td data-value="{{ "%.6f"|format(row.percent) }}">{{ "%.1f"|format(row.percent) }}%</td>
+                </tr>
+                {% endfor %}
+              {% else %}
+                <tr><td colspan="3">No grocery line items were detected.</td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </article>
+      </section>
+
+      {% if result.mode != "live" and combined_result %}
+      <section class="panel actions-panel live-banner combined-banner">
+        <h2>Combined live dashboard</h2>
+        <p>This merges Gmail imports and your uploaded invoice library.</p>
+      </section>
+
+      <section class="stats-grid">
+        <article class="stat-card">
+          <span class="stat-label">Invoices</span>
+          <strong>{{ combined_result.invoice_count }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Total spend</span>
+          <strong>{{ "%.2f"|format(combined_result.total_spend) }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Months covered</span>
+          <strong>{{ combined_result.months }}</strong>
+        </article>
+        <article class="stat-card">
+          <span class="stat-label">Top category</span>
+          <strong>{{ combined_result.top_category }}</strong>
+        </article>
+      </section>
+
+      <section class="chart-grid">
+        <article class="chart-card">
+          <h2>Monthly expenses</h2>
+          <img src="{{ combined_result.monthly_chart }}" alt="Monthly expense bar chart">
+        </article>
+        <article class="chart-card pie-chart-card">
+          <h2>Expense categories</h2>
+          <div
+            class="pie-chart"
+            data-pie-chart
+            data-title="Expense categories"
+            data-segments='{{ combined_result.category_rows|tojson }}'
+          ></div>
+          <noscript><img src="{{ combined_result.expense_chart }}" alt="Expense categories pie chart"></noscript>
+        </article>
+        <article class="chart-card pie-chart-card">
+          <h2>Grocery categories</h2>
+          <div
+            class="pie-chart"
+            data-pie-chart
+            data-title="Grocery categories"
+            data-segments='{{ combined_result.grocery_rows|tojson }}'
+          ></div>
+          <noscript><img src="{{ combined_result.grocery_chart }}" alt="Grocery categories pie chart"></noscript>
+        </article>
+      </section>
+
+      <section class="table-grid">
+        <article class="panel table-card">
+          <h2>Expense categories</h2>
+          <table class="sortable-table">
+            <thead>
+              <tr>
+                <th><button class="sort-button" type="button" data-sort-key="label">Category</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="amount">Amount</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="percent">%</button></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in combined_result.category_rows %}
+              <tr>
+                <td data-value="{{ row.label }}">{{ row.label }}</td>
+                <td data-value="{{ "%.6f"|format(row.amount) }}">{{ "%.2f"|format(row.amount) }}</td>
+                <td data-value="{{ "%.6f"|format(row.percent) }}">{{ "%.1f"|format(row.percent) }}%</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        <article class="panel table-card">
+          <h2>Monthly totals</h2>
+          <table>
+            <thead>
+              <tr><th>Month</th><th>Amount</th></tr>
+            </thead>
+            <tbody>
+              {% for month, total in combined_result.monthly_totals %}
+              <tr><td>{{ month }}</td><td>{{ "%.2f"|format(total) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        <article class="panel table-card">
+          <h2>Grocery categories</h2>
+          <table class="sortable-table">
+            <thead>
+              <tr>
+                <th><button class="sort-button" type="button" data-sort-key="label">Category</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="amount">Amount</button></th>
+                <th><button class="sort-button" type="button" data-sort-key="percent">%</button></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% if combined_result.grocery_rows %}
+                {% for row in combined_result.grocery_rows %}
+                <tr>
+                  <td data-value="{{ row.label }}">{{ row.label }}</td>
+                  <td data-value="{{ "%.6f"|format(row.amount) }}">{{ "%.2f"|format(row.amount) }}</td>
+                  <td data-value="{{ "%.6f"|format(row.percent) }}">{{ "%.1f"|format(row.percent) }}%</td>
+                </tr>
+                {% endfor %}
+              {% else %}
+                <tr><td colspan="3">No grocery line items were detected.</td></tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </article>
+      </section>
+      {% endif %}
+      {% endif %}
+    </div>
+    <script>
+      for (const table of document.querySelectorAll(".sortable-table")) {
+        let ascending = false;
+        for (const [index, button] of [...table.querySelectorAll(".sort-button")].entries()) {
+          button.addEventListener("click", () => {
+            const rows = [...table.querySelector("tbody").querySelectorAll("tr")];
+            rows.sort((a, b) => {
+              const left = a.children[index]?.dataset.value ?? "";
+              const right = b.children[index]?.dataset.value ?? "";
+              const leftNumber = Number(left);
+              const rightNumber = Number(right);
+              const comparison = Number.isNaN(leftNumber) || Number.isNaN(rightNumber)
+                ? left.localeCompare(right)
+                : leftNumber - rightNumber;
+              return ascending ? comparison : -comparison;
+            });
+            ascending = !ascending;
+            table.querySelector("tbody").replaceChildren(...rows);
+          });
+        }
+      }
+
+      const pieColors = ["#12664f", "#e6a04b", "#7057c2", "#c94f44", "#2f7ea8", "#7a6b3f", "#4f8f5b", "#c36a9a"];
+      const svgNamespace = "http://www.w3.org/2000/svg";
+      const amountFormatter = new Intl.NumberFormat(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
+      function createSvgElement(name, attributes = {}) {
+        const element = document.createElementNS(svgNamespace, name);
+        for (const [key, value] of Object.entries(attributes)) {
+          element.setAttribute(key, value);
+        }
+        return element;
+      }
+
+      function pointOnCircle(center, radius, angle) {
+        const radians = (angle - 90) * Math.PI / 180;
+        return {
+          x: center + radius * Math.cos(radians),
+          y: center + radius * Math.sin(radians),
+        };
+      }
+
+      function describeSlice(center, radius, startAngle, endAngle) {
+        const start = pointOnCircle(center, radius, startAngle);
+        const end = pointOnCircle(center, radius, endAngle);
+        const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+        return `M ${center} ${center} L ${start.x} ${start.y} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
+      }
+
+      function formatTooltipText(segment) {
+        return `${segment.label}: ${amountFormatter.format(segment.amount)} (${segment.percent.toFixed(1)}%)`;
+      }
+
+      function setTooltipContent(tooltip, segment) {
+        const label = document.createElement("strong");
+        label.textContent = segment.label;
+        const amount = document.createElement("span");
+        amount.textContent = amountFormatter.format(segment.amount);
+        const percent = document.createElement("span");
+        percent.textContent = `${segment.percent.toFixed(1)}%`;
+        tooltip.replaceChildren(label, amount, percent);
+      }
+
+      function showPieTooltip(container, tooltip, segment, event) {
+        setTooltipContent(tooltip, segment);
+        const bounds = container.getBoundingClientRect();
+        const left = event ? event.clientX - bounds.left : bounds.width / 2;
+        const top = event ? event.clientY - bounds.top : bounds.height / 2;
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+        tooltip.hidden = false;
+      }
+
+      function renderPieChart(container) {
+        const title = container.dataset.title || "Pie chart";
+        let segments = JSON.parse(container.dataset.segments || "[]")
+          .map((segment) => ({
+            label: segment.label,
+            amount: Number(segment.amount),
+            percent: Number(segment.percent),
+          }))
+          .filter((segment) => segment.label && segment.amount > 0);
+
+        if (segments.length === 0) {
+          segments = [{ label: "No data", amount: 1, percent: 100 }];
+        }
+
+        const total = segments.reduce((sum, segment) => sum + segment.amount, 0);
+        const svg = createSvgElement("svg", {
+          viewBox: "0 0 260 260",
+          role: "img",
+          "aria-label": title,
+        });
+        const chartTitle = createSvgElement("title");
+        chartTitle.textContent = title;
+        svg.append(chartTitle);
+
+        const tooltip = document.createElement("div");
+        tooltip.className = "pie-tooltip";
+        tooltip.hidden = true;
+
+        const legend = document.createElement("div");
+        legend.className = "pie-legend";
+
+        let startAngle = 0;
+        for (const [index, segment] of segments.entries()) {
+          const sliceAngle = segment.amount / total * 360;
+          const endAngle = startAngle + sliceAngle;
+          const slice = segments.length === 1
+            ? createSvgElement("circle", { cx: 130, cy: 130, r: 112 })
+            : createSvgElement("path", { d: describeSlice(130, 112, startAngle, endAngle) });
+          const displaySegment = {
+            ...segment,
+            percent: Number.isFinite(segment.percent) ? segment.percent : segment.amount / total * 100,
+          };
+
+          slice.classList.add("pie-slice");
+          slice.setAttribute("fill", pieColors[index % pieColors.length]);
+          slice.setAttribute("tabindex", "0");
+          slice.setAttribute("aria-label", formatTooltipText(displaySegment));
+
+          const nativeTooltip = createSvgElement("title");
+          nativeTooltip.textContent = formatTooltipText(displaySegment);
+          slice.append(nativeTooltip);
+
+          slice.addEventListener("pointerenter", (event) => showPieTooltip(container, tooltip, displaySegment, event));
+          slice.addEventListener("pointermove", (event) => showPieTooltip(container, tooltip, displaySegment, event));
+          slice.addEventListener("pointerleave", () => {
+            tooltip.hidden = true;
+          });
+          slice.addEventListener("focus", () => showPieTooltip(container, tooltip, displaySegment));
+          slice.addEventListener("blur", () => {
+            tooltip.hidden = true;
+          });
+
+          svg.append(slice);
+
+          const legendItem = document.createElement("span");
+          legendItem.className = "pie-legend-item";
+          const swatch = document.createElement("span");
+          swatch.className = "pie-legend-swatch";
+          swatch.style.background = pieColors[index % pieColors.length];
+          const label = document.createElement("span");
+          label.textContent = segment.label;
+          legendItem.append(swatch, label);
+          legend.append(legendItem);
+
+          startAngle += sliceAngle;
+        }
+
+        container.replaceChildren(svg, tooltip, legend);
+      }
+
+      for (const chart of document.querySelectorAll("[data-pie-chart]")) {
+        renderPieChart(chart);
+      }
+    </script>
+  </body>
+</html>
